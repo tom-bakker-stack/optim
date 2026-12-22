@@ -1,6 +1,4 @@
 jax==0.12.2
 # tests/ only: progress bars and plots
 tqdm==4.70.2
-
--e ..
--e .
+fplot @ git+https://github.com/tom-bakker-stack/fplot.git

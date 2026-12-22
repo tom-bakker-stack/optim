@@ -19,7 +19,7 @@ def poly(coeffs: Iterable[float]) -> Univariate:
     return eval(f)
 
 
-# Rosenbrock test function; axis 0 holds coordinates, minimum 0 at (1, ..., 1).
+# Rosenbrock test function; axis 0 holds coordinates, minimum 0 at (1, ..., 1)
 def rosenbrock(x: jax.Array, a: float = 100) -> jax.Array:
     return (a * (x[1:] - x[:-1]**2)**2 + (1 - x[:-1])**2).sum(axis=0)
 
