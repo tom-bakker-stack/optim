@@ -57,8 +57,12 @@ def steepest_descent(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100, ca
 def newton_method(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100, callback: Callback = _ignore) -> jax.Array:
     # Gradient and hessian
     g: FMxN = grad(f); H: FMxN = hessian(f)
-    # The step function for steepest descent
-    step: Solver[None] = lambda f, x, _: (line_search_method(f, x, -jnp.linalg.inv(H(x)) @ g(x)), None)
+    # Newton step, reset to -g_k when -H^-1 g_k is not a descent direction (H not positive definite)
+    def step(f: FMx1, x: jax.Array, _: None) -> tuple[jax.Array, None]:
+        gk = g(x)
+        sk = -jnp.linalg.inv(H(x)) @ gk
+        sk = -gk if sk @ gk >= 0 else sk
+        return line_search_method(f, x, sk), None
     # Solve problem
     return solve(f, x0, step, None, tol=tol, N=N, callback=callback)
 

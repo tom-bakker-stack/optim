@@ -25,7 +25,7 @@ $f(x_k + \alpha s_k) \le f(x_k) + 10^{-4}\,\alpha\,\nabla f(x_k)^\top s_k$.
 | Function | Search direction $s_k$ |
 |---|---|
 | `steepest_descent` | $-g_k$, with $g_k = \nabla f(x_k)$ |
-| `newton_method` | $-H_k^{-1} g_k$, with $H_k = \nabla^2 f(x_k)$ |
+| `newton_method` | $-H_k^{-1} g_k$, with $H_k = \nabla^2 f(x_k)$; reset to $-g_k$ if not a descent direction ($H_k$ not positive definite) |
 | `conjugate_gradient_PR` | $-g_k + \beta_k s_{k-1}$, $\beta_k = \dfrac{(g_k - g_{k-1})^\top g_k}{g_{k-1}^\top g_{k-1}}$ (Polak–Ribière); reset to $-g_k$ if not a descent direction |
 | `quasi_newton_r1` | $-Q_k g_k$, with the rank-one (SR1) update $Q_{k+1} = Q_k + \dfrac{(\delta_k - Q_k\gamma_k)(\delta_k - Q_k\gamma_k)^\top}{(\delta_k - Q_k\gamma_k)^\top \gamma_k}$, $\delta_k = x_{k+1} - x_k$, $\gamma_k = g_{k+1} - g_k$; reset to $Q = I$ if not a descent direction |
 
