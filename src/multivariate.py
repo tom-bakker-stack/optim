@@ -1,8 +1,7 @@
 import jax
 import jax.numpy as jnp
 
-from tools import Univariate
-from univariate import Callback, _ignore, newton_method as newton_1d
+from univariate import Callback, _ignore
 from jax import grad, hessian
 from typing import Callable, NamedTuple
 
@@ -31,11 +30,15 @@ def solve[S](f: FMx1, x0: jax.Array, step: Solver[S], state: S, tol: float = 1e-
     # Return latest found
     return x
 
-def line_search_subproblem(f: FMx1, x: jax.Array, s: jax.Array) -> jax.Array:
-    # Univarite function from x in direction s
-    tf: Univariate = lambda a: f(x + a * s)
-    # Use newton method to solve
-    return newton_1d(tf, 1.0, N=20)
+def line_search_subproblem(f: FMx1, x: jax.Array, s: jax.Array, c: float = 1e-4, rho: float = 0.5, N: int = 50) -> jax.Array:
+    # Backtracking line search: halve alpha until the Armijo sufficient-decrease condition holds
+    fx = f(x); slope = grad(f)(x) @ s
+    alpha = 1.0
+    for _ in range(N):
+        # Armijo: f(x + a s) <= f(x) + c a grad f(x)^T s
+        if f(x + alpha * s) <= fx + c * alpha * slope: break
+        alpha *= rho
+    return jnp.asarray(alpha)
 
 def line_search_method(f: FMx1, x: jax.Array, s: jax.Array) -> jax.Array:
     # Default form for a line search method
