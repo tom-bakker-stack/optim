@@ -5,6 +5,10 @@ import jax.numpy as jnp
 from jax.typing import ArrayLike
 from optim.tools import Univariate, is_bracket
 
+# Called with every iterate x_k, including the start; the default does nothing
+type Callback = Callable[[jax.Array], None]
+_ignore: Callback = lambda x: None
+
 
 # Golden ratio
 w = (3 - math.sqrt(5))/2
@@ -63,37 +67,41 @@ def quadratic_interpolation_step(f: Univariate, B: _Triplet) -> _Triplet:
     fx = f(x) if x != jnp.inf else jnp.array(jnp.inf)
     return _Triplet(b, c, x, fb, fc, fx)
 
-def golden_section_search(f: Univariate, a: ArrayLike, b: ArrayLike, c: ArrayLike, tol: float = 1e-5, N: int = 100) -> jax.Array:
+def golden_section_search(f: Univariate, a: ArrayLike, b: ArrayLike, c: ArrayLike, tol: float = 1e-5, N: int = 100, callback: Callback = _ignore) -> jax.Array:
     # Seeds as jax floats
     a, b, c = (jnp.asarray(v, dtype=float) for v in (a, b, c))
     # Constructing a bracket
     bracket = _Triplet(a, b, c, f(a), f(b), f(c))
     assert is_bracket(*bracket), "Golden section search requires a < c < b, f(a), f(b) >= f(c)"
+    callback(bracket.c)
     # Running the algorithm
     for _ in range(N):
         # The golden section search step
         bracket = golden_section_search_step(f, bracket)
+        callback(bracket.c)
         # Stopping condition (also stops at floating-point resolution, so the next step never builds a non-bracket)
         if _is_resolved(bracket.a, bracket.b, tol): break
     # Taking best function value found
     return bracket[min([0, 1, 2], key=lambda x: bracket[x + 3])]
 
-def quadratic_interpolation_method(f: Univariate, a: ArrayLike, b: ArrayLike, c: ArrayLike, tol: float = 1e-5, N: int = 1000) -> jax.Array:
+def quadratic_interpolation_method(f: Univariate, a: ArrayLike, b: ArrayLike, c: ArrayLike, tol: float = 1e-5, N: int = 1000, callback: Callback = _ignore) -> jax.Array:
     # Seeds as jax floats
     a, b, c = (jnp.asarray(v, dtype=float) for v in (a, b, c))
     # Constructing pair
     assert a < c < b, "Interpolation method requires a < c < b"
     # State we carry through out the interpolation method
     triplet = _Triplet(a, b, c, f(a), f(b), f(c))
+    callback(triplet.c)
     # Running the algorithm
     for _ in range(N):
         # The quadratic interpolation step
         triplet = quadratic_interpolation_step(f, triplet)
+        callback(triplet.c)
         # Stopping condition
         if abs(triplet.b - triplet.c) < tol: break
     return triplet.c
 
-def newton_method(f: Univariate, x0: ArrayLike, alpha: float = 1, phi: float = 0.9, tol: float = 1e-10, N: int = 1000) -> jax.Array:
+def newton_method(f: Univariate, x0: ArrayLike, alpha: float = 1, phi: float = 0.9, tol: float = 1e-10, N: int = 1000, callback: Callback = _ignore) -> jax.Array:
     assert N > 0
     assert alpha > 0, "Alpha is required (0, infinite]"
     assert 0 < phi <= 1, "Decay rate must be (0, 1]"
@@ -103,6 +111,7 @@ def newton_method(f: Univariate, x0: ArrayLike, alpha: float = 1, phi: float = 0
     step: Callable[[jax.Array, float], jax.Array] = lambda x, alpha: x - alpha * (df(x)/ddf(x))
     # Initialise variables, x0 as jax float so grad accepts it
     x0 = jnp.asarray(x0, dtype=float); xk, xkp1 = x0, step(x0, alpha)
+    callback(xk); callback(xkp1)
     # Running Newton's method
     for _ in range(N):
         # Stopping condition
@@ -113,6 +122,7 @@ def newton_method(f: Univariate, x0: ArrayLike, alpha: float = 1, phi: float = 0
         alpha *= phi
         # Newton method step, taken from the now-current xk
         xkp1 = step(xk, alpha)
+        callback(xkp1)
     return xkp1
 
 def brent_step(f: Univariate, B: _Quintuplet, force_golden: bool = False) -> _Quintuplet:
@@ -143,7 +153,7 @@ def brent_step(f: Univariate, B: _Quintuplet, force_golden: bool = False) -> _Qu
     return _Quintuplet(a, b, x, w, v, fa, fb, fx, fw, fv)
 
 
-def brent(f: Univariate, a: ArrayLike, b: ArrayLike, c: ArrayLike, tol: float = 1e-5, N: int = 1000) -> jax.Array:
+def brent(f: Univariate, a: ArrayLike, b: ArrayLike, c: ArrayLike, tol: float = 1e-5, N: int = 1000, callback: Callback = _ignore) -> jax.Array:
     # Seeds as jax floats
     a, b, c = (jnp.asarray(v, dtype=float) for v in (a, b, c))
     # Evaluating functions
@@ -156,12 +166,14 @@ def brent(f: Univariate, a: ArrayLike, b: ArrayLike, c: ArrayLike, tol: float = 
     quintuplet = _Quintuplet(a, b, c, w0, v0, fa, fb, fc, fw0, fv0)
     # bracket widths, for the safeguard
     widths: list[jax.Array] = [b - a]
+    callback(quintuplet.x)
     # Running the algorithm
     for _ in range(N):
         # if both of the last two steps failed to shrink [a, b] by a factor phi, force golden section
         force_golden = bool(len(widths) >= 3 and widths[-1] > phi * widths[-2] and widths[-2] > phi * widths[-3])
         # The Brent search step
         quintuplet = brent_step(f, quintuplet, force_golden)
+        callback(quintuplet.x)
         # Update widths with bracketing width
         widths.append(quintuplet.b - quintuplet.a)
         # Stopping condition (also stops at floating-point resolution, so a golden step never builds a non-bracket)

@@ -2,7 +2,7 @@ import jax
 import jax.numpy as jnp
 
 from optim.tools import Univariate
-from optim.univariate import newton_method as newton_1d
+from optim.univariate import Callback, _ignore, newton_method as newton_1d
 from jax import grad, hessian
 from typing import Callable, NamedTuple
 
@@ -14,14 +14,15 @@ FMxN = Callable[[jax.Array], jax.Array]
 type Solver[S] = Callable[[FMx1, jax.Array, S], tuple[jax.Array, S]]
 
 
-def solve[S](f: FMx1, x0: jax.Array, step: Solver[S], state: S, tol: float = 1e-5, N: int = 100) -> jax.Array:
+def solve[S](f: FMx1, x0: jax.Array, step: Solver[S], state: S, tol: float = 1e-5, N: int = 100, callback: Callback = _ignore) -> jax.Array:
     assert N > 0 and tol > 0
     # Seeding x
-    x = x0
+    x = x0; callback(x)
     # Upper bound on iterations
     for _ in range(N):
         # Taking optimization step
         xn, state = step(f, x, state)
+        callback(xn)
         # If tolerence exceeded we return
         if jnp.linalg.norm(xn - x) < tol:
             return xn
@@ -41,29 +42,29 @@ def line_search_method(f: FMx1, x: jax.Array, s: jax.Array) -> jax.Array:
     return x + line_search_subproblem(f, x, s) * s
 
 # 1. Steepest descent
-def steepest_descent(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100) -> jax.Array:
+def steepest_descent(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100, callback: Callback = _ignore) -> jax.Array:
     # Autodiff the gradient for function f
     g: FMxN = grad(f)
     # The step function for steepest descent
     step: Solver[None] = lambda f, x, _: (line_search_method(f, x, -g(x)), None)
     # Solve problem
-    return solve(f, x0, step, None, tol=tol, N=N)
+    return solve(f, x0, step, None, tol=tol, N=N, callback=callback)
 
 # 2. Newton method
-def newton_method(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100) -> jax.Array:
+def newton_method(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100, callback: Callback = _ignore) -> jax.Array:
     # Gradient and hessian
     g: FMxN = grad(f); H: FMxN = hessian(f)
     # The step function for steepest descent
     step: Solver[None] = lambda f, x, _: (line_search_method(f, x, -jnp.linalg.inv(H(x)) @ g(x)), None)
     # Solve problem
-    return solve(f, x0, step, None, tol=tol, N=N)
+    return solve(f, x0, step, None, tol=tol, N=N, callback=callback)
 
 # 3. Conjugate gradient
 class CGState(NamedTuple):
     g: jax.Array # Gradient at k = k-1
     s: jax.Array # Search direction at k = k-1
 
-def conjugate_gradient_PR(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100) -> jax.Array:
+def conjugate_gradient_PR(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100, callback: Callback = _ignore) -> jax.Array:
     # Implementation of the conjugate gradient method as proposed by Polak-Ribiere
     g: FMxN = grad(f); g0 = g(x0);     
     # Step for conjugate gradient
@@ -79,7 +80,7 @@ def conjugate_gradient_PR(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 10
         sk = -gk if sk @ gk >= 0 else sk
         # Return new state
         return line_search_method(f, x, sk), CGState(gk, sk)
-    return solve(f, x0, step, CGState(g0, -g0), tol, N)
+    return solve(f, x0, step, CGState(g0, -g0), tol, N, callback)
 
 
 # 4. Quasi Newton Rank one
@@ -87,7 +88,7 @@ class QNState(NamedTuple):
     g: jax.Array
     Q: jax.Array
    
-def quasi_newton_r1(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100) -> jax.Array:
+def quasi_newton_r1(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100, callback: Callback = _ignore) -> jax.Array:
     # Initialise gradient and hessian 
     g: FMxN = grad(f); g0 = g(x0); Q0 = jnp.eye(len(x0)) 
     # Step for rank 1 quasi newton
@@ -113,5 +114,5 @@ def quasi_newton_r1(f: FMx1, x0: jax.Array, tol: float = 1e-5, N: int = 100) -> 
         # Computing new Q, outer product as dqy is 1-D
         Qkp1 = Qk if skip else Qk + jnp.outer(dqy, dqy) / denom
         return xkp1, QNState(gkp1, Qkp1)
-    return solve(f, x0, step, QNState(g0, Q0), tol, N)
+    return solve(f, x0, step, QNState(g0, Q0), tol, N, callback)
 
