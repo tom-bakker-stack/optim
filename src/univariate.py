@@ -3,7 +3,7 @@ import math
 import jax 
 import jax.numpy as jnp
 from jax.typing import ArrayLike
-from optim.tools import Univariate, is_bracket
+from tools import Univariate, is_bracket
 
 # Called with every iterate x_k, including the start; the default does nothing
 type Callback = Callable[[jax.Array], None]

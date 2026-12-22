@@ -1,8 +1,8 @@
 import jax
 import jax.numpy as jnp
 
-from optim.tools import Univariate
-from optim.univariate import Callback, _ignore, newton_method as newton_1d
+from tools import Univariate
+from univariate import Callback, _ignore, newton_method as newton_1d
 from jax import grad, hessian
 from typing import Callable, NamedTuple
 
